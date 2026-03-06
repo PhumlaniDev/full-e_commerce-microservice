@@ -1,0 +1,509 @@
+services:
+  # services are defined here, e.g., config-server, eureka-server, api-gateway, auth-service, etc.
+  config-server:
+    image: aphumlanidev/config-server:17  # Replace with your actual image
+    container_name: config-server
+    restart: unless-stopped
+    ports:
+      - "8888:8888"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      # Add other env vars as needed, e.g., for git repo if using
+    networks:
+      - microservices-net
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8888/actuator/health" ]  # Assuming actuator is enabled
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  eureka-server: # Assuming API-gateway-service-discover is Eureka server
+    image: aphumlanidev/eureka-server:12  # Replace with your actual image
+    container_name: eureka-server
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+    depends_on:
+      config-server:
+        condition: service_healthy
+    networks:
+      - microservices-net
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8761/actuator/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  api-gateway: # Assuming separate API gateway; if combined with Eureka, merge
+    image: aphumlanidev/api-gateway:52  # Replace with your actual image
+    container_name: api-gateway
+    restart: unless-stopped
+    ports:
+      - "8085:8085"  # Expose gateway port
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://api-gateway-db:5432/gateway_db
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+      - SPRING_REDIS_HOST=redis
+      - SPRING_REDIS_PORT=6379
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://keycloak:8080/realms/ecommerce
+      - KEYCLOAK_PRINCIPLE_ATTRIBUTE=preferred_username
+      - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080
+      - KEYCLOAK_REALM=ecommerce
+#      - SPRING_REDIS_PASSWORD=${REDIS_PASSWORD:-your_redis_password}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      api-gateway-db:
+        condition: service_healthy
+    networks:
+      - microservices-net
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8085/actuator/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  auth-service:
+    image: aphumlanidev/auth-service:81
+    container_name: auth-service
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://auth-service-db:5432/auth_db
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://keycloak:8080/realms/ecommerce
+      - KEYCLOAK_PRINCIPLE_ATTRIBUTE=preferred_username
+      - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080
+      - KEYCLOAK_REALM=ecommerce
+      - KEYCLOAK_RESOURCE=auth-service
+      - KEYCLOAK_CREDENTIALS_SECRET="{cipher}24ee35d8233ceb22e131c554b4ecd8bdf0e87342c75912877a6188a19c5fe74fc0e0549e635a130e0c8fd980ee31fe9fedf3c9760ac4154eb00f26d672a4ff77"
+      - KEYCLOAK_ADMIN_USERNAME="{cipher}1b1605dd29d70df25c643ed64a28779456c1453c2252432b3a77e77ae35935d0"
+      - KEYCLOAK_ADMIN_PASSWORD="{cipher}9691f299e5d13785d56be58db20a811fbea1b1b8469c6d0b7dfb2040be6eac09"
+      - KEYCLOAK_LOGOUT_URI=http://keycloak:8080/realms/ecommerce/protocol/openid-connect/logout
+    depends_on:
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      auth-service-db:
+        condition: service_healthy
+    networks:
+      - microservices-net
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:9100/actuator/health" ]  # Replace your_port
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+#  cart-service:
+#    image: aphumlanidev/cart-service:40
+#    container_name: cart-service
+#    restart: unless-stopped
+#    ports:
+#      - "9200:9200"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=docker
+#      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+#      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://cart-service-db:5432/cart_db
+#      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
+#      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+#    depends_on:
+#      config-server:
+#        condition: service_healthy
+#      eureka-server:
+#        condition: service_healthy
+#      cart-service-db:
+#        condition: service_healthy
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD", "curl", "-f", "http://localhost:9200/actuator/health" ]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 5
+#
+#  inventory-service:
+#    image: aphumlanidev/inventory-service:35
+#    container_name: inventory-service
+#    restart: unless-stopped
+#    ports:
+#      - "9800:9800"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=docker
+#      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+#      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://inventory-service-db:5432/inventory_db
+#      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
+#      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+#      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+#    depends_on:
+#      config-server:
+#        condition: service_healthy
+#      eureka-server:
+#        condition: service_healthy
+#      inventory-service-db:
+#        condition: service_healthy
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD", "curl", "-f", "http://localhost:9800/actuator/health" ]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 5
+#
+#  notification-service:
+#    image: aphumlanidev/notification-service:31
+#    container_name: notification-service
+#    restart: unless-stopped
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=docker
+#      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+#      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://notification-service-db:5432/notification_db
+#      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
+#      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+#      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+#    depends_on:
+#      config-server:
+#        condition: service_healthy
+#      eureka-server:
+#        condition: service_healthy
+#      notification-service-db:
+#        condition: service_healthy
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD", "curl", "-f", "http://localhost:9500/actuator/health" ]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 5
+#
+#  order-service:
+#    image: aphumlanidev/order-service:60
+#    container_name: order-service
+#    restart: unless-stopped
+#    ports:
+#      - "9300:9300"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=docker
+#      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+#      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://order-service-db:5432/order_db
+#      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
+#      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+#      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+#      - SPRING_REDIS_HOST=redis
+#      - SPRING_REDIS_PORT=6379
+#    depends_on:
+#      eureka-server:
+#        condition: service_healthy
+#      config-server:
+#        condition: service_healthy
+#      order-service-db:
+#        condition: service_healthy
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD", "curl", "-f", "http://localhost:9300/actuator/health" ]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 5
+#
+#  payment-service:
+#    image: aphumlanidev/payment-service:26
+#    container_name: payment-service
+#    restart: unless-stopped
+#    ports:
+#      - "9600:9600"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=docker
+#      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+#      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://payment-service-db:5432/payment_db
+#      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
+#      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+#      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+#      - SPRING_REDIS_HOST=redis
+#      - SPRING_REDIS_PORT=6379
+#    depends_on:
+#      config-server:
+#        condition: service_healthy
+#      eureka-server:
+#        condition: service_healthy
+#      payment-service-db:
+#        condition: service_healthy
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD", "curl", "-f", "http://localhost:9600/actuator/health" ]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 5
+#
+#  product-service:
+#    image: aphumlanidev/product-service:101
+#    container_name: product-service
+#    restart: unless-stopped
+#    ports:
+#      - "9400:9400"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=docker
+#      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+#      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://product-service-db:5432/product_db
+#      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
+#      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
+#      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+#      - SPRING_REDIS_HOST=redis
+#      - SPRING_REDIS_PORT=6379
+##      - SPRING_REDIS_PASSWORD=${REDIS_PASSWORD:-your_redis_password}
+#    depends_on:
+#      config-server:
+#        condition: service_healthy
+#      eureka-server:
+#        condition: service_healthy
+#      redis:
+#        condition: service_healthy
+#      product-service-db:
+#        condition: service_healthy
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD", "curl", "-f", "http://localhost:9400/actuator/health" ]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 5
+
+  # database service (e.g., MySQL, PostgreSQL) can be added here if needed
+  api-gateway-db:
+    image: postgres:16-alpine
+    container_name: api-gateway-db
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: gateway_db
+    volumes:
+      - api_gateway_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - microservices-net
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  auth-service-db:
+    image: postgres:16-alpine
+    container_name: auth-service-db
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: auth_db
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"  # Expose only if needed for local tools
+    networks:
+      - microservices-net
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+#  cart-service-db:
+#    image: postgres:16-alpine
+#    container_name: cart-service-db
+#    restart: unless-stopped
+#    env_file:
+#      - .env
+#    environment:
+#      POSTGRES_USER: ${POSTGRES_USER}
+#      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+#      POSTGRES_DB: cart_db
+#    volumes:
+#      - cart_db_data:/var/lib/postgresql/data
+#    ports:
+#      - "5434:5432"  # Expose only if needed for local tools
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#
+#  inventory-service-db:
+#    image: postgres:16-alpine
+#    container_name: inventory-service-db
+#    restart: unless-stopped
+#    env_file:
+#      - .env
+#    environment:
+#      POSTGRES_USER: ${POSTGRES_USER}
+#      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+#      POSTGRES_DB: inventory_db
+#    volumes:
+#      - inventory_db_data:/var/lib/postgresql/data
+#    ports:
+#      - "5435:5432"  # Expose only if needed for local tools
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#
+#  notification-service-db:
+#    image: postgres:16-alpine
+#    container_name: notification-service-db
+#    restart: unless-stopped
+#    env_file:
+#      - .env
+#    environment:
+#      POSTGRES_USER: ${POSTGRES_USER}
+#      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+#      POSTGRES_DB: notification_db
+#    volumes:
+#      - notification_db_data:/var/lib/postgresql/data
+#    ports:
+#      - "5436:5432"  # Expose only if needed for local tools
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#
+#  order-service-db:
+#    image: postgres:16-alpine
+#    container_name: order-service-db
+#    restart: unless-stopped
+#    env_file:
+#      - .env
+#    environment:
+#      POSTGRES_USER: ${POSTGRES_USER}
+#      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+#      POSTGRES_DB: order_db
+#    volumes:
+#      - order_db_data:/var/lib/postgresql/data
+#    ports:
+#      - "5437:5432"  # Expose only if needed for local tools
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#
+#  payment-service-db:
+#    image: postgres:16-alpine
+#    container_name: payment-service-db
+#    restart: unless-stopped
+#    env_file:
+#      - .env
+#    environment:
+#      POSTGRES_USER: ${POSTGRES_USER}
+#      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+#      POSTGRES_DB: payment_db
+#    volumes:
+#      - payment_db_data:/var/lib/postgresql/data
+#    ports:
+#      - "5438:5432"  # Expose only if needed for local tools
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#
+#  product-service-db:
+#    image: postgres:16-alpine
+#    container_name: product-service-db
+#    restart: unless-stopped
+#    env_file:
+#      - .env
+#    environment:
+#      POSTGRES_USER: ${POSTGRES_USER}
+#      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+#      POSTGRES_DB: product_db
+#    volumes:
+#      - product_db_data:/var/lib/postgresql/data
+#    ports:
+#      - "5439:5432"  # Expose only if needed for local tools
+#    networks:
+#      - microservices-net
+#    healthcheck:
+#      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+
+  redis:
+    image: redis:8.6
+    container_name: redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: ["redis-server", "--save", "20", "1", "--loglevel", "warning"]
+    networks:
+      - microservices-net
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  microservices-net:
+    name: "microservices-net"
+    external: true
+
+volumes:
+  api_gateway_data:
+        name: "api_gateway_data"
+  auth_db_data:
+      name: "auth_db_data"
+#  cart_db_data:
+#      name: "cart_db_data"
+#  inventory_db_data:
+#      name: "inventory_db_data"
+#  notification_db_data:
+#      name: "notification_db_data"
+#  order_db_data:
+#      name: "order_db_data"
+#  payment_db_data:
+#      name: "payment_db_data"
+#  product_db_data:
+#      name: "product_db_data"
+  redis_data:
+      name: "redis_data"
