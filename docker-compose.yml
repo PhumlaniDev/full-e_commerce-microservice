@@ -90,10 +90,10 @@ services:
       - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080
       - KEYCLOAK_REALM=ecommerce
       - KEYCLOAK_RESOURCE=auth-service
-      - KEYCLOAK_CREDENTIALS_SECRET="{cipher}24ee35d8233ceb22e131c554b4ecd8bdf0e87342c75912877a6188a19c5fe74fc0e0549e635a130e0c8fd980ee31fe9fedf3c9760ac4154eb00f26d672a4ff77"
-      - KEYCLOAK_ADMIN_USERNAME="{cipher}1b1605dd29d70df25c643ed64a28779456c1453c2252432b3a77e77ae35935d0"
-      - KEYCLOAK_ADMIN_PASSWORD="{cipher}9691f299e5d13785d56be58db20a811fbea1b1b8469c6d0b7dfb2040be6eac09"
-      - KEYCLOAK_LOGOUT_URI=http://keycloak:8080/realms/ecommerce/protocol/openid-connect/logout
+      - KEYCLOAK_CREDENTIALS_SECRET=${KEYCLOAK_CREDENTIALS_SECRET}
+      - KEYCLOAK_ADMIN_USERNAME=${KEYCLOAK_ADMIN_USERNAME}
+      - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD}
+      - KEYCLOAK_LOGOUT_URI=${KEYCLOAK_LOGOUT_URI}
     depends_on:
       config-server:
         condition: service_healthy
