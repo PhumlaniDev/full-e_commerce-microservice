@@ -43,11 +43,11 @@ The system is composed of the following microservices:
 ```
 [Client] -> [API Gateway] -> [Eureka Server]
                         |-> [Auth Service] (Keycloak)
-                        |-> [Product Service]
-                        |-> [Cart Service]
+                        |-> [Product Service] -> [Kafka] -> [Inventory Service] (Cache)
+                        |-> [Cart Service] -> [Fiegn Client] -> [Product Service]
                         |-> [Order Service] -> [Kafka] -> [Notification Service]
-                        |-> [Payment Service] (Stripe)
-                        |-> [Inventory Service]
+                        |-> [Payment Service] (Stripe) -> [Kafka] -> [Order Service]
+                        |-> [Inventory Service] <- [Kafka] <- [Order Service][Product Service]
                         |-> [Config Server] (Git)
                         
 [Databases]: PostgreSQL instances for each service
